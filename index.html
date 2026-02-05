@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Universal Hub | Admin Panel</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto:wght@300;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #7d00ff;
+            --secondary: #00d4ff;
+            --bg: #0a0a0a;
+            --card: #151515;
+            --text: #ffffff;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Roboto', sans-serif;
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* LOGIN STYLE */
+        #login-box {
+            background: var(--card);
+            padding: 40px;
+            border-radius: 20px;
+            border: 2px solid var(--primary);
+            box-shadow: 0 0 20px var(--primary);
+            text-align: center;
+            width: 300px;
+        }
+
+        h1 { font-family: 'Orbitron', sans-serif; color: var(--primary); margin-bottom: 20px; }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            background: #222;
+            border: 1px solid #444;
+            color: white;
+            border-radius: 8px;
+            box-sizing: border-box;
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(45deg, var(--primary), var(--secondary));
+            border: none;
+            color: white;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.3s;
+            margin-top: 10px;
+        }
+
+        button:hover { transform: scale(1.05); box-shadow: 0 0 15px var(--secondary); }
+
+        /* DASHBOARD STYLE */
+        #admin-panel { display: none; width: 90%; max-width: 1200px; padding: 20px; }
+
+        .sidebar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 15px;
+            border-left: 5px solid var(--primary);
+            transition: 0.3s;
+        }
+
+        .card:hover { background: #202020; transform: translateY(-5px); }
+
+        table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
+        th, td { padding: 15px; text-align: left; border-bottom: 1px solid #333; }
+        th { background: var(--primary); }
+
+        .badge { padding: 5px 10px; border-radius: 5px; font-size: 12px; }
+        .active { background: #28a745; }
+        .expired { background: #dc3545; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <div id="login-box">
+            <h1>ISAAC ADMIN</h1>
+            <input type="text" id="user" placeholder="Usuário">
+            <input type="password" id="pass" placeholder="Senha">
+            <button onclick="login()">ENTRAR NO SISTEMA</button>
+        </div>
+    </div>
+
+    <div id="admin-panel">
+        <h1>UNIVERSAL HUB - CONTROLE MESTRE</h1>
+        
+        <div class="sidebar">
+            <div class="card">
+                <h3>Gerar Key Multi-User</h3>
+                <input type="text" id="key-name" placeholder="Nome da Key">
+                <input type="number" id="key-days" placeholder="Dias (Ex: 30)">
+                <input type="number" id="key-slots" placeholder="Slots (Dispositivos)">
+                <button onclick="generateKey()">CRIAR KEY</button>
+            </div>
+
+            <div class="card">
+                <h3>Status do Sistema</h3>
+                <p id="total-keys">Keys Ativas: 0</p>
+                <p id="total-users">Usuários Online: 0</p>
+                <button onclick="killAll()" style="background: red;">KILL SWITCH (PÂNICO)</button>
+            </div>
+
+            <div class="card">
+                <h3>Broadcast & News</h3>
+                <input type="text" id="news-msg" placeholder="Mensagem para o APK">
+                <button onclick="sendNews()">ENVIAR AVISO</button>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Key</th>
+                    <th>Expira em</th>
+                    <th>Slots</th>
+                    <th>Criador</th>
+                    <th>Ações</th>
+                </tr>
+            </thead>
+            <tbody id="key-table">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        // CONFIGURAÇÃO DO FIREBASE (COLE SEUS DADOS AQUI)
+        const firebaseConfig = {
+            apiKey: "SUA_API_KEY",
+            authDomain: "SEU_PROJETO.firebaseapp.com",
+            databaseURL: "https://SEU_PROJETO-default-rtdb.firebaseio.com",
+            projectId: "SEU_PROJETO",
+            storageBucket: "SEU_PROJETO.appspot.com",
+            messagingSenderId: "ID_SENDER",
+            appId: "ID_APP"
+        };
+        
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // LOGIN DO ISAAC
+        function login() {
+            const u = document.getElementById('user').value;
+            const p = document.getElementById('pass').value;
+
+            if (u === "isaac" && p === "0711") {
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('admin-panel').style.display = 'block';
+                loadData();
+            } else {
+                alert("Acesso Negado, Isaac!");
+            }
+        }
+
+        // GERAR KEY COM MULTI-DISPOSITIVO
+        function generateKey() {
+            const name = document.getElementById('key-name').value;
+            const days = document.getElementById('key-days').value;
+            const slots = document.getElementById('key-slots').value;
+            
+            if(!name || !days) return alert("Preencha tudo!");
+
+            const expiry = Date.now() + (days * 24 * 60 * 60 * 1000);
+
+            db.ref('Keys/' + name).set({
+                status: "active",
+                validade: expiry,
+                max_slots: parseInt(slots) || 1,
+                usados: 0,
+                criado_por: "Isaac",
+                hwids: ""
+            }).then(() => alert("Key " + name + " gerada com sucesso!"));
+        }
+
+        // CARREGAR DADOS NA TABELA
+        function loadData() {
+            db.ref('Keys').on('value', (snapshot) => {
+                const tbody = document.getElementById('key-table');
+                tbody.innerHTML = "";
+                let count = 0;
+
+                snapshot.forEach((child) => {
+                    const data = child.val();
+                    count++;
+                    const date = new Date(data.validade).toLocaleDateString();
+                    
+                    const row = `<tr>
+                        <td><b>${child.key}</b></td>
+                        <td>${date}</td>
+                        <td>${data.max_slots}</td>
+                        <td>${data.criado_por}</td>
+                        <td>
+                            <button onclick="resetHWID('${child.key}')" style="width:auto; padding:5px 10px; background:gray;">RESET HWID</button>
+                            <button onclick="deleteKey('${child.key}')" style="width:auto; padding:5px 10px; background:red;">DELETAR</button>
+                        </td>
+                    </tr>`;
+                    tbody.innerHTML += row;
+                });
+                document.getElementById('total-keys').innerText = "Total de Keys: " + count;
+            });
+        }
+
+        function resetHWID(key) {
+            db.ref('Keys/' + key).update({ hwids: "", usados: 0 });
+            alert("HWID Limpo para a key: " + key);
+        }
+
+        function deleteKey(key) {
+            if(confirm("Deseja apagar a key?")) db.ref('Keys/' + key).remove();
+        }
+
+        function sendNews() {
+            const msg = document.getElementById('news-msg').value;
+            db.ref('Config/News').set(msg);
+            alert("Aviso enviado para todos os usuários!");
+        }
+
+        function killAll() {
+            if(confirm("ISSO VAI BLOQUEAR TODOS OS USUÁRIOS! CONFIRMA?")) {
+                db.ref('Config/Status').set("OFFLINE");
+            }
+        }
+    </script>
+</body>
+</html>
